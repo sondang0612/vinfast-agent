@@ -41,6 +41,7 @@ interface ChatState {
   setMessageContent: (msgId: string, content: string) => void
   appendToMessage: (msgId: string, chunk: string) => void
   appendThinkingToMessage: (msgId: string, chunk: string) => void
+  updateMessageMeta: (msgId: string, meta: Pick<ChatMessage, 'model' | 'wasOverridden' | 'overrideReason'>) => void
   finalizeMessage: (msgId: string, extras?: Partial<ChatMessage>) => void
   markMessageStopped: (msgId: string) => void
   removeMessage: (msgId: string) => void
@@ -148,6 +149,19 @@ export const useChatStore = create<ChatState>()(
               m.id === msgId
                 ? { ...m, thinking: (m.thinking ?? '') + chunk, isThinking: true }
                 : m,
+            ),
+          })),
+        }))
+      },
+
+      // Updates model/override metadata mid-stream without touching isStreaming.
+      // Use this for the SSE 'meta' event; never use finalizeMessage for mid-stream updates.
+      updateMessageMeta: (msgId, meta) => {
+        set((s) => ({
+          conversations: s.conversations.map((c) => ({
+            ...c,
+            messages: c.messages.map((m) =>
+              m.id === msgId ? { ...m, ...meta } : m,
             ),
           })),
         }))

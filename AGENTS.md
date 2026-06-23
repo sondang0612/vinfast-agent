@@ -232,6 +232,7 @@ components/
 5. Handle `AbortError` / abort correctly in the streaming loop
 
 **Do NOT:**
+- Call `finalizeMessage` for mid-stream events — it always sets `isStreaming: false`, which kills the loading indicator. Use `updateMessageMeta` for the SSE `meta` event.
 - Change Ollama endpoint back to `/api/generate` — it uses `/api/chat`
 - Remove `isThinking` distinction — the thinking UI depends on it
 - Add `persist` to `usageStore`

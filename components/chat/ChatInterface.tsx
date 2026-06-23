@@ -50,6 +50,7 @@ export default function ChatInterface() {
     addMessage,
     appendToMessage,
     appendThinkingToMessage,
+    updateMessageMeta,
     finalizeMessage,
     markMessageStopped,
     removeMessage,
@@ -126,6 +127,9 @@ export default function ChatInterface() {
       let resolvedModel: ModelId = selectedModel
       let wasOverridden = false
       let overrideReason: string | undefined
+      // Loading state persists until the very first content token or thinking token.
+      // Only then is the "Thinking..." indicator replaced by real streaming text.
+      let hasReceivedFirstChunk = false
 
       while (true) {
         const { done, value } = await reader.read()
@@ -144,15 +148,14 @@ export default function ChatInterface() {
               resolvedModel = event.model
               wasOverridden = event.wasOverridden
               overrideReason = event.reason
-              finalizeMessage(assistantId, {
-                model: resolvedModel,
-                isStreaming: true,
-                wasOverridden,
-                overrideReason,
-              })
+              // updateMessageMeta ONLY updates metadata fields — it never touches
+              // isStreaming, so the loading indicator stays visible until the first token.
+              updateMessageMeta(assistantId, { model: resolvedModel, wasOverridden, overrideReason })
             } else if (event.type === 'thinking') {
+              hasReceivedFirstChunk = true
               appendThinkingToMessage(assistantId, event.content)
             } else if (event.type === 'token') {
+              hasReceivedFirstChunk = true
               appendToMessage(assistantId, event.content)
             } else if (event.type === 'done') {
               finalizeMessage(assistantId, { model: resolvedModel, wasOverridden, overrideReason })
@@ -165,8 +168,14 @@ export default function ChatInterface() {
           }
         }
       }
+
+      // If the stream closed without a 'done' event and no chunk ever arrived
+      // (e.g. immediate disconnect), finalize to avoid a stuck loading bubble.
+      if (!hasReceivedFirstChunk) {
+        finalizeMessage(assistantId, { content: '' })
+      }
     },
-    [selectedModel, routingMode, finalizeMessage, appendToMessage, appendThinkingToMessage, addRecord],
+    [selectedModel, routingMode, updateMessageMeta, finalizeMessage, appendToMessage, appendThinkingToMessage, addRecord],
   )
 
   // When abort fires: keep partial if content exists, discard empty placeholder
