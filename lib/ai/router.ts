@@ -1,10 +1,16 @@
 import type { ModelId, RoutingMode, AIProvider } from './types'
+import type { RuntimeConfig } from '@/lib/config/runtime-config'
 import { OllamaAdapter } from './ollama-adapter'
 import { DeepSeekAdapter } from './deepseek-adapter'
 
-export function createAdapter(modelId: ModelId): AIProvider {
-  if (modelId === 'ollama-qwen3') return new OllamaAdapter('qwen3:4b')
-  return new DeepSeekAdapter(modelId)
+export function createAdapter(modelId: ModelId, config: RuntimeConfig): AIProvider {
+  if (modelId === 'ollama-qwen3') {
+    return new OllamaAdapter('qwen3:4b', { baseUrl: config.ollamaBaseUrl })
+  }
+  return new DeepSeekAdapter(modelId, {
+    apiKey: config.deepseekApiKey,
+    baseUrl: config.deepseekBaseUrl,
+  })
 }
 
 /**

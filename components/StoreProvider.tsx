@@ -16,6 +16,9 @@ export default function StoreProvider({
 }) {
   useEffect(() => {
     useChatStore.persist.rehydrate()
+    // Hit GET /api/config to receive the HttpOnly ollama_key session cookie.
+    // This must complete before the user can send any message to Ollama.
+    fetch('/api/config').catch(() => {})
   }, [])
 
   return <>{children}</>

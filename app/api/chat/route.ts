@@ -1,9 +1,12 @@
 import type { NextRequest } from 'next/server'
+import { cookies } from 'next/headers'
 import type { ModelId, Message, RoutingMode } from '@/lib/ai/types'
 import { VINFAST_SYSTEM_PROMPT } from '@/lib/ai/types'
 import { createAdapter, resolveModel } from '@/lib/ai/router'
 import { guardModel } from '@/lib/services/budget-guard'
 import { trackUsage } from '@/lib/services/usage-tracker'
+import { resolveRuntimeConfig } from '@/lib/config/runtime-config'
+import { validateOllamaKey } from '@/lib/config/ollama-key'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +27,26 @@ export async function POST(req: NextRequest) {
   // Budget guard — overrides to Ollama if daily limit is exceeded
   const { model, wasOverridden, reason } = guardModel(requestedModel)
 
-  const adapter = createAdapter(model)
+  // Read cookies once — used for both security check and config resolution
+  const cookieStore = await cookies()
+
+  // Validate Ollama session key to ensure requests originate from this app.
+  // The key is issued as an HttpOnly cookie by GET /api/config on app load.
+  if (model === 'ollama-qwen3') {
+    const ollamaKey = cookieStore.get('ollama_key')?.value
+    if (!validateOllamaKey(ollamaKey)) {
+      return Response.json({ message: 'Invalid Ollama Key' }, { status: 401 })
+    }
+  }
+
+  // Resolve runtime config: cookie overrides take priority over env defaults
+  const config = resolveRuntimeConfig({
+    ollamaApiUrl: cookieStore.get('ollama_api_url')?.value,
+    deepseekApiUrl: cookieStore.get('deepseek_api_url')?.value,
+    deepseekApiKey: cookieStore.get('deepseek_api_key')?.value,
+  })
+
+  const adapter = createAdapter(model, config)
   const encoder = new TextEncoder()
   const startTime = Date.now()
 

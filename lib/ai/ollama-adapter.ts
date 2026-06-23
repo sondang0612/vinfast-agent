@@ -1,8 +1,5 @@
 import type { AIProvider, GenerateOptions, StreamChunk } from "./types";
 
-const OLLAMA_BASE_URL =
-  process.env.OLLAMA_BASE_URL ?? "http://13.229.239.190:11434";
-
 interface OllamaChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -22,9 +19,14 @@ interface OllamaChatResponse {
 
 export class OllamaAdapter implements AIProvider {
   private model: string;
+  private baseUrl: string;
 
-  constructor(model = "qwen3:4b") {
+  constructor(model = "qwen3:4b", config?: { baseUrl?: string }) {
     this.model = model;
+    this.baseUrl =
+      config?.baseUrl?.trim() ||
+      process.env.OLLAMA_BASE_URL ||
+      "http://13.229.239.190:11434";
   }
 
   private buildMessages(
@@ -51,7 +53,7 @@ export class OllamaAdapter implements AIProvider {
   ): Promise<string> {
     const messages = this.buildMessages(options.messages, options.systemPrompt);
 
-    const res = await fetch(`${OLLAMA_BASE_URL}/api/chat`, {
+    const res = await fetch(`${this.baseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ model: this.model, messages, stream: true }),
@@ -102,7 +104,7 @@ export class OllamaAdapter implements AIProvider {
   ): AsyncGenerator<StreamChunk> {
     const messages = this.buildMessages(options.messages, options.systemPrompt);
 
-    const res = await fetch(`${OLLAMA_BASE_URL}/api/chat`, {
+    const res = await fetch(`${this.baseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ model: this.model, messages, stream: true }),

@@ -1,14 +1,5 @@
 import type { AIProvider, GenerateOptions, StreamChunk, Message } from './types'
 
-const DEEPSEEK_BASE_URL =
-  process.env.DEEPSEEK_BASE_URL ?? 'https://api.deepseek.com'
-
-function getApiKey(): string {
-  const key = process.env.DEEPSEEK_API_KEY
-  if (!key) throw new Error('DEEPSEEK_API_KEY is not set')
-  return key
-}
-
 function toMessages(
   messages: Message[],
   systemPrompt?: string,
@@ -23,19 +14,26 @@ function toMessages(
 
 export class DeepSeekAdapter implements AIProvider {
   private model: string
+  private apiKey: string
+  private baseUrl: string
 
-  constructor(modelId: string) {
-    // deepseek-chat  → DeepSeek-V3
-    // deepseek-reasoner → DeepSeek-R1 (emits reasoning_content for thinking)
+  constructor(modelId: string, config?: { apiKey?: string; baseUrl?: string }) {
     this.model = modelId
+    this.apiKey =
+      config?.apiKey?.trim() || process.env.DEEPSEEK_API_KEY || ''
+    this.baseUrl =
+      config?.baseUrl?.trim() ||
+      process.env.DEEPSEEK_BASE_URL ||
+      'https://api.deepseek.com'
   }
 
   async generate(options: GenerateOptions): Promise<string> {
-    const res = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
+    if (!this.apiKey) throw new Error('DEEPSEEK_API_KEY is not set')
+    const res = await fetch(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${getApiKey()}`,
+        Authorization: `Bearer ${this.apiKey}`,
       },
       body: JSON.stringify({
         model: this.model,
@@ -54,11 +52,12 @@ export class DeepSeekAdapter implements AIProvider {
   }
 
   async *stream(options: GenerateOptions): AsyncGenerator<StreamChunk> {
-    const res = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
+    if (!this.apiKey) throw new Error('DEEPSEEK_API_KEY is not set')
+    const res = await fetch(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${getApiKey()}`,
+        Authorization: `Bearer ${this.apiKey}`,
       },
       body: JSON.stringify({
         model: this.model,
