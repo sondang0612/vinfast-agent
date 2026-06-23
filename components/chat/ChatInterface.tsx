@@ -63,6 +63,9 @@ export default function ChatInterface() {
   const bottomRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
+  // Tracks the assistant message currently being streamed so the unmount
+  // cleanup can finalize it without relying on stale closure values.
+  const streamingAssistantIdRef = useRef<string | null>(null)
   const isAtBottomRef = useRef(true)       // tracks whether user is near the bottom
   const prevMsgCountRef = useRef(0)        // distinguishes new messages from token appends
   const [stoppedMessageId, setStoppedMessageId] = useState<string | null>(null)
@@ -75,6 +78,43 @@ export default function ChatInterface() {
     if (!hasHydrated) return
     if (!currentConversationId) createConversation()
   }, [hasHydrated, currentConversationId, createConversation])
+
+  // On unmount (navigation away): abort any in-flight request and reset all
+  // streaming state so the component starts clean on the next mount.
+  // Uses getState() directly to avoid stale closure captures.
+  useEffect(() => {
+    return () => {
+      // 1. Kill the in-flight fetch — this triggers the AbortError catch path
+      //    inside sendMessage / continueGeneration, which runs asynchronously
+      //    AFTER unmount and will also call setStreaming(false) and clean up
+      //    the message. The steps below handle the synchronous / immediate cleanup.
+      abortControllerRef.current?.abort()
+      abortControllerRef.current = null
+
+      // 2. Finalize any message that is still marked isStreaming in the store.
+      //    Without this the bubble shows the "Thinking…" indicator forever on
+      //    the next visit because isStreaming never transitions to false.
+      const assistantId = streamingAssistantIdRef.current
+      if (assistantId) {
+        const store = useChatStore.getState()
+        const msg = store
+          .getCurrentConversation()
+          ?.messages.find((m) => m.id === assistantId)
+        if (msg?.isStreaming) {
+          if (msg.content) {
+            store.markMessageStopped(assistantId)
+          } else {
+            store.removeMessage(assistantId)
+          }
+        }
+        streamingAssistantIdRef.current = null
+      }
+
+      // 3. Reset the store flag synchronously so the remounted component reads
+      //    isStreaming = false and enables the input immediately.
+      useChatStore.getState().setStreaming(false)
+    }
+  }, []) // empty deps — intentionally runs only on unmount
 
   // Update isAtBottomRef on every scroll — ref keeps this out of the render cycle
   const handleScroll = useCallback(() => {
@@ -217,6 +257,7 @@ export default function ChatInterface() {
 
       const controller = new AbortController()
       abortControllerRef.current = controller
+      streamingAssistantIdRef.current = assistantId
 
       // Build history — same pattern as original (user msg already in store + appended again)
       const conv = useChatStore.getState().getCurrentConversation()
@@ -240,6 +281,7 @@ export default function ChatInterface() {
         }
       } finally {
         abortControllerRef.current = null
+        streamingAssistantIdRef.current = null
         setStreaming(false)
       }
     },
@@ -272,6 +314,7 @@ export default function ChatInterface() {
 
     const controller = new AbortController()
     abortControllerRef.current = controller
+    streamingAssistantIdRef.current = assistantId
 
     // History includes: all prior turns + stopped partial + new "Continue" user message.
     // The new streaming assistant placeholder is excluded by the isStreaming filter.
@@ -292,6 +335,7 @@ export default function ChatInterface() {
       }
     } finally {
       abortControllerRef.current = null
+      streamingAssistantIdRef.current = null
       setStreaming(false)
     }
   }, [
